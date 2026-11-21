@@ -39,16 +39,16 @@ plateauMask = syncMetric > PLATEAU_THRESHOLD;
 
 diffMask = diffSyncM <= DIFF_THRESHOLD;
 
-windowLen = 2*L;
+minWindowLen = 2*L;
 longPlateauWindowMask = zeros(1, length(syncMetric));
 plateauCount = 0;
 for i = 1:length(syncMetric)
-    if plateauMask(i) && plateauCount<windowLen 
+    if plateauMask(i) && plateauCount<minWindowLen 
         plateauCount = plateauCount+1; 
     elseif ~plateauMask(i) && plateauCount>0
         plateauCount = plateauCount-1;
     end
-    longPlateauWindowMask(i) = plateauCount >= windowLen-3;
+    longPlateauWindowMask(i) = plateauCount >= minWindowLen-3;
 end
 
 candidatesMask = longPlateauWindowMask & diffMask;

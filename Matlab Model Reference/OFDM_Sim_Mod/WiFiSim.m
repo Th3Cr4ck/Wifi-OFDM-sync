@@ -5,7 +5,7 @@ clc;
 %% Parameters
 Fs = 10e6;
 Fc = 2.4e9;
-Mary = 4;   % QAM order
+Mary = 16;   % QAM order
 M = 20;     % OFDM Symbols by frame
 Nfft = 64;
 GI = 16;
@@ -21,8 +21,6 @@ trueCFO = 2*pi*trueCFO_Hz/Fs;  % rad/sample
 
 ACTIVE_TDL_CHANNEL = true;
 
-coarseCFO = zeros(length(SNR_dB), iter);
-totalCFO = zeros(length(SNR_dB), iter);
 syncFailedSTF = false(length(SNR_dB), iter);
 syncFailedLTF = false(length(SNR_dB), iter);
 BER = zeros(length(SNR_dB), iter);
@@ -130,13 +128,11 @@ for l = 1:length(SNR_dB)
             continue;
         end
         
-        coarseCFO(l, i) = EstSTF.cfo*Fs/(2*pi); 
-
         % Correct coarse CFO
-        %rxFrameCoarseCorrected = rxFrame .* exp(-1j*EstSTF.cfo*n);            
+        % rxFrameCoarseCorrected = rxFrame .* exp(-1j*EstSTF.cfo*n);            
         
         %% LTF synchronization          
-        EstLTF = WifiSyncLTF(transpose(rxFrame(trueLTFStart:end)));
+        EstLTF = WifiSyncLTF(transpose(rxFrame(EstSTF.index:end)));
         
         if ~EstLTF.syncSucceeded
             syncFailedLTF(l, i) = true;
@@ -145,10 +141,7 @@ for l = 1:length(SNR_dB)
 
         % Correct coarse + fine CFO
         intCFO_norm = round((EstSTF.cfo - EstLTF.cfo)/(2*pi/Nfft));
-        estCFO = EstLTF.cfo + intCFO_norm * (2*pi/Nfft);
-
-        totalCFO(l, i) = estCFO*Fs/(2*pi);        
-        
+        estCFO = EstLTF.cfo + intCFO_norm * (2*pi/Nfft);        
         rxFrame = rxFrame .* exp(-1j*estCFO*n);
 
         %% Channel estimation using LTF
@@ -220,68 +213,3 @@ grid on;
 title('BER vs SNR');
 xlabel('SNR (dB)');
 ylabel('BER');
-
-%% CFO Estimation Performance
-
-numCFO = length(CFO_norm);
-
-% Residual CFO for each CFO, SNR and iteration
-trueCFO_Hz_3D = reshape(trueCFO_Hz, [], 1, 1);
-
-subcarrierSpacing = Fs/Nfft;
-residualCoarse = (trueCFO_Hz_3D - coarseCFO) ./ subcarrierSpacing;
-residualTotal = (trueCFO_Hz_3D - totalCFO) ./ subcarrierSpacing;
-
-% RMSE across Monte Carlo iterations
-residualCoarse(~ok) = NaN;
-residualTotal(~ok) = NaN;
-
-rmseCoarseOnly = sqrt(mean(residualCoarse.^2, 2, 'omitnan'));
-rmseCoarseFine = sqrt(mean(residualTotal.^2, 2, 'omitnan'));
-
-% Improvement in RMSE
-improvement_dB = 20*log10( ...
-    rmseCoarseOnly ./ max(rmseCoarseFine, eps));
-
-% Plot 1: Residual CFO RMSE vs SNR
-figure('Name', 'Residual CFO RMSE');
-
-semilogy(SNR_dB, rmseCoarseOnly, '-o', ...
-    'LineWidth', 1.4, 'MarkerSize', 5, ...
-    'DisplayName', 'Coarse Only');
-hold on;
-semilogy(SNR_dB, rmseCoarseFine, '-o', ...
-    'LineWidth', 1.4, 'MarkerSize', 5, ...
-    'DisplayName', 'Coarse + Fine');
-grid on; box on;
-xlabel('SNR (dB)');
-ylabel('Normalized Residual CFO RMSE (\epsilon_r)');
-legend;
-t = sprintf('Residual CFO Estimation Performance With Applied CFO \e=%f', CFO_norm);
-title(t);
-
-%% Generate Preamble Functions
-function preamLong = generatePreambleLTF()
-    k = -26:26;
-    L = [1 1 -1 -1 1 1 -1 1 -1 1 1 1 1 1 1 -1 -1 1 1 -1 1 -1 1 1 1 1 ...
-         0 ...
-         1 -1 -1 1 1 -1 1 -1 1 -1 -1 -1 -1 -1 1 1 -1 -1 1 -1 1 -1 1 1 1 1];
-    
-    Lfft = zeros(1,64);
-    Lfft(mod(k,64)+1) = L;          % k negativo -> bins 64+k
-    
-    l64  = ifft(Lfft);
-    GI2 = 32;
-    preamLong = [l64(GI2+1:64) l64 l64];    % GI2 + T1 + T2 = 160 muestras
-end
-
-function preamShort = generatePreambleSTF()
-    k    = [-24 -20 -16 -12 -8 -4 4 8 12 16 20 24];
-    vals = (1+1j) * [1 -1 1 -1 -1 1 -1 -1 1 1 1 1];
-    
-    S = zeros(1,64);
-    S(mod(k,64)+1) = sqrt(13/6) * vals;   % mapeo a bins FFT (k negativo -> 64+k)
-    
-    s64   = ifft(S);                       % 64 muestras, periodo de 16
-    preamShort = repmat(s64(1:16), 1, 10);      % 160 muestras = 8 µs
-end

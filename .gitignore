@@ -2,4 +2,4 @@ Thesis\ References
 testPicorv32_AIPCoprocessor
 
 # Matlab autosave files
-.asv
+*.asv

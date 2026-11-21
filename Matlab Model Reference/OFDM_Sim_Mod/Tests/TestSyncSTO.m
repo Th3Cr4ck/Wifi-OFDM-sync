@@ -16,7 +16,7 @@ delayFactor = 4;
 
 estIndexError = zeros(length(SNR_dB), it);
 
-ACTIVE_TDL_CHANNEL = false;
+ACTIVE_TDL_CHANNEL = true;
 
 %% Channel Model
 if ACTIVE_TDL_CHANNEL              
@@ -256,31 +256,3 @@ ylabel('Synchronization Failure Ratio');
 grid on;
 title('Synchronization Failure');
 legend;
-
-
-
-%% Functions
-function preamLong = generatePreambleLTF()
-    k = -26:26;
-    L = [1 1 -1 -1 1 1 -1 1 -1 1 1 1 1 1 1 -1 -1 1 1 -1 1 -1 1 1 1 1 ...
-         0 ...
-         1 -1 -1 1 1 -1 1 -1 1 -1 -1 -1 -1 -1 1 1 -1 -1 1 -1 1 -1 1 1 1 1];
-    
-    Lfft = zeros(1,64);
-    Lfft(mod(k,64)+1) = L;          % k negativo -> bins 64+k
-    
-    l64  = ifft(Lfft);
-    GI2 = 32;
-    preamLong = [l64(GI2+1:64) l64 l64];    % GI2 + T1 + T2 = 160 muestras
-end
-
-function preamShort = generatePreambleSTF()
-    k    = [-24 -20 -16 -12 -8 -4 4 8 12 16 20 24];
-    vals = (1+1j) * [1 -1 1 -1 -1 1 -1 -1 1 1 1 1];
-    
-    S = zeros(1,64);
-    S(mod(k,64)+1) = sqrt(13/6) * vals;   % mapeo a bins FFT (k negativo -> 64+k)
-    
-    s64   = ifft(S);                       % 64 muestras, periodo de 16
-    preamShort = repmat(s64(1:16), 1, 10);      % 160 muestras = 8 µs
-end

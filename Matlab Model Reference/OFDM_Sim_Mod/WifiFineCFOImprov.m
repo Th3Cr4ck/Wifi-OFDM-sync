@@ -6,13 +6,13 @@ clc;
 Fs = 10e6;
 Fc = 2.4e9;
 Nfft = 64;
-Mary = 64;
+Mary = 16;
 GI = 16;
 SNR_dB = 5:5:50;
-iter = 1000;
+iter = 2000;
 initialDelay = 200;  % Initial zeros
 
-CFO_norm_values = [0.1 0.2 0.5 0.8 1.2 1.6 1.9]; % CFO normzalized by subcarrier spacing
+CFO_norm_values = [0.1 0.2 0.5 0.8 1.2 1.6 1.8]; % CFO normzalized by subcarrier spacing
 %CFO_norm_values = [0.0064 0.0032 0.0016 0.00064 0.00032 0.00016 0.000064];
 trueCFO_Hz = CFO_norm_values*Fs/Nfft;
 trueCFO = 2*pi*trueCFO_Hz/Fs;  % rad/sample
@@ -21,6 +21,7 @@ ACTIVE_TDL_CHANNEL = true;
 
 fullSize = size(zeros(length(CFO_norm_values), length(SNR_dB), iter));
 coarseCFO = zeros(fullSize);
+fineCFO = zeros(fullSize);
 totalCFO = zeros(fullSize);
 validSynch = false(fullSize);
 BERFullSync = zeros(fullSize);
@@ -116,31 +117,40 @@ for m = 1:length(CFO_norm_values)
             if ~EstSTF.syncSucceeded
                 continue;
             end
-            
+                
+            % Sync index must be a valid point for the fft
+            validIndexRange = trueLTFStart-GI+1:trueLTFStart;
+            if ~ismember(EstSTF.index, validIndexRange)
+                EstSTF.syncSucceeded = false;
+                continue;
+            end
+
+
             % Correct coarse CFO
-            coarseCFO(m, l, i) = EstSTF.cfo*Fs/(2*pi);            
+            coarseCFO(m, l, i) = EstSTF.cfo*Fs/(2*pi);
             rxCoarseCorrected = rxFrame .* exp(-1j*EstSTF.cfo*n);            
             
             %% Run LTF synchronization               
-            EstLTF = WifiSyncLTF(transpose(rxCoarseCorrected(EstSTF.index:end)));
+            EstLTF = WifiSyncLTF(transpose(rxFrame(EstSTF.index:end)));
 
             if ~EstLTF.syncSucceeded
                 continue;                             
             end
     
             validSynch(m, l, i) = true;
-
-            % intCFO_norm = round((EstSTF.cfo - EstLTF.cfo)/(2*pi/Nfft));
-            % estCFO = EstLTF.cfo + intCFO_norm * (2*pi/Nfft);
-            % totalCFO(m, l, i) = estCFO*Fs/(2*pi);
-
+           
             % Correct fine CFO
-            totalCFO(m,l,i) = (EstLTF.cfo + EstSTF.cfo) * Fs / (2*pi);
-            rxFineCorrected = rxCoarseCorrected .* exp(-1j*EstLTF.cfo*n);
+            % fineCFO(m,l,i) = EstLTF.cfo * Fs / (2*pi);
+            % totalCFO(m,l,i) = (EstLTF.cfo + EstSTF.cfo) * Fs / (2*pi);
+            % rxFineCorrected = rxCoarseCorrected .* exp(-1j*EstLTF.cfo*n);
     
+            % Correct total CFO
+            intCFO_norm = round((EstSTF.cfo - EstLTF.cfo)/(2*pi/Nfft));
+            estCFO = EstLTF.cfo + intCFO_norm * (2*pi/Nfft);
+            totalCFO(m, l, i) = estCFO*Fs/(2*pi);
+            rxFineCorrected = rxFrame .* exp(-1j*estCFO*n);
     
-            %% Equalization and Demodulation
-                           
+            %% Equalization and Demodulation                         
             BERHalfSync(m,l,i) = equalizeAndDemod(rxCoarseCorrected, ...
                 EstSTF.index, activeBins, payloadScale, txBits, Mary, ...
                 preamLong);
@@ -233,10 +243,10 @@ BERFullSync(~validSynch) = NaN;
 meanBERHalf = mean(BERHalfSync, 3, 'omitnan');
 meanBERFull = mean(BERFullSync, 3, 'omitnan');
 
-hold on;
 semilogy(SNR_dB, meanBERHalf(CFO_norm_values==1.2,:), '-o', ...
     'LineWidth', 1.4, 'MarkerSize', 5, ...
     'DisplayName', 'Coarse Only');
+hold on;
 semilogy(SNR_dB, meanBERFull(CFO_norm_values==1.2,:), '-o', ...
     'LineWidth', 1.4, 'MarkerSize', 5, ...
     'DisplayName', 'Coarse + Fine');
@@ -291,30 +301,6 @@ xlabel('SNR (dB)');
 ylabel('BER Gain');
 title('BER Improvement vs SNR');
 legend('Location', 'best');
-
-%% Display results
-% fprintf('--- STF synchronization test ---\n');
-% fprintf('Actual LTF start index (MATLAB): %d\n', initialDelay+1);
-% fprintf('Detected index:                  %d\n', EstSTF.index);
-% fprintf('Synchronization successful:     %d\n', EstSTF.syncSucceeded);
-
-%% Plot received signal and detection index
-% figure('Name', 'STO Estimation');
-% plot(abs(rxFrame));
-% hold on;
-% 
-% xline(initialDelay+1, '--g', 'STF start');
-% 
-% if EstSTF.syncSucceeded
-%     xline(EstSTF.index, '--r', 'STF detected index');
-% end
-% 
-% xlabel('Sample index');
-% ylabel('Magnitude');
-% title('802.11a frame: Synchronization');
-% grid on;
-% legend('Received signal', 'STF start', 'STF Detected index');
-% 
 
 function BER = equalizeAndDemod(rxFrame, ltfStart, activeBins, ...
     payloadScale, txBits, Mary, preamLong)

@@ -14,7 +14,7 @@ To model the effect of CFO, sample n of the received frame is multiplied by $e^{
 
 With a short training consisting of 10 repeated parts with 16 complex-value samples each part ([[IEEE 802.11 PHY]]) , lets denote de ST complex samples of the last 5 parts as $S_m$, where $m=0,1,\dots 79$. 
 
-The autocorrelation for a window of 16 samples:
+The autocorrelation with a lag of 16 samples over a window of 64 samples:
 $$
 P = \sum_{m=0}^{63} S^*_m S_{m+16}
 $$
@@ -45,7 +45,7 @@ $$\boxed{-2 \lt \epsilon \le 2}$$
 ## Estimation Using the Long Training (Fine estimation)
 The two identical parts $T_0$ and $T_1$ of LT have 128 samples denoted here as $S_m$, $m=0,1,\dots 127$.
 
-Calculating as same as the short training:
+Calculating the autocorrelation with a lag of 64 samples over a window of 64 samples:
 $$
 P = \sum_{m=0}^{63} S^*_m S_{m+64}
 $$

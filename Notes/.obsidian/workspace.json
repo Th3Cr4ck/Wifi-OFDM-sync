@@ -14,7 +14,7 @@
               "type": "markdown",
               "state": {
                 "file": "Teoría/IEEE 802.11 -- CFO.md",
-                "mode": "preview",
+                "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
@@ -27,16 +27,15 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "Bitácora/2026-11-12.md",
+                "file": "Teoría/Moving Average Filter.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "2026-11-12"
+              "title": "Moving Average Filter"
             }
           }
-        ],
-        "currentTab": 1
+        ]
       },
       {
         "id": "205015d07760eb32",
@@ -46,14 +45,12 @@
             "id": "183e2958f516a6cc",
             "type": "leaf",
             "state": {
-              "type": "markdown",
+              "type": "image",
               "state": {
-                "file": "Teoría/IEEE 802.11 PHY.md",
-                "mode": "source",
-                "source": false
+                "file": "Recepcion HDL/Arquitectura general/Arquitectura de cores en receptor.png"
               },
-              "icon": "lucide-file",
-              "title": "IEEE 802.11 PHY"
+              "icon": "lucide-image",
+              "title": "Arquitectura de cores en receptor"
             }
           }
         ]
@@ -223,10 +220,21 @@
       "bases:Create new base": false
     }
   },
-  "active": "784f872c39db71f9",
+  "active": "24e1801b75a5ed3f",
   "lastOpenFiles": [
-    "Bitácora/2026-11-11.md",
+    "Teoría/Moving Average Filter.md",
+    "Teoría/MovingAverageFilter.png",
+    "Teoría/IEEE 802.11 -- CFO.md",
+    "Recepcion HDL/Modulos/Normalizer-2.md",
+    "Recepcion HDL/Arquitectura general/Arquitectura de cores en receptor.png",
+    "Recepcion HDL/Modulos/Paquetizer-1.md",
+    "Recepcion HDL/Modulos/FFT.md",
+    "Recepcion HDL/Arquitectura general/Controlador de Interfaz de Red (NIC).md",
+    "Recepcion HDL/Arquitectura general/Arquitectura general del sistema HDL.md",
     "Bitácora/2026-11-12.md",
+    "memorias.md",
+    "Teoría/IEEE 802.11 PHY.md",
+    "Bitácora/2026-11-11.md",
     "Bitácora/2026-10-30.md",
     "Bitácora/2026-10-27 Fig Diff Sync Metric.png",
     "Bitácora/2026-10-27.md",
@@ -234,33 +242,23 @@
     "Bitácora/2026-10-21.md",
     "Bitácora/2026-02-30.md",
     "Bitácora/Bitácora 11 nov 2026.md",
-    "Teoría/IEEE 802.11 -- CFO.md",
     "Teoría/Schmidl & Cox — CFO.md",
-    "Teoría/IEEE 802.11 PHY.md",
     "Objetivos/8 octubre 2026.md",
     "Objetivos/21 semptiembre 2026.md",
     "Borrar programas.md",
     "Frecuencias.md",
-    "Recepcion HDL/Modulos/Paquetizer-1.md",
     "Bitácora",
     "Objetivos/30 septiembre 2026.md",
     "Pasted image 20261012144042.png",
     "Matlab/Programas.md",
     "Matlab",
     "Teoría/IEEE 802.11 -- STO.md",
-    "Teoría/Moving Average Filter.md",
-    "Teoría/MovingAverageFilter.png",
-    "Recepcion HDL/Arquitectura general/Controlador de Interfaz de Red (NIC).md",
-    "Recepcion HDL/Arquitectura general/Arquitectura general del sistema HDL.md",
-    "Recepcion HDL/Arquitectura general/Arquitectura de cores en receptor.png",
     "Pasted image 20260928195506.png",
     "Pasted image 20260924155030.png",
     "Pasted image 20260924155035.png",
     "Teoría/IEEE 802.11 frame structure.png",
     "Teoría/IEEE 802.11 frame structure 2.png",
     "Teoría/Pasted image 20260922124743.png",
-    "Recepcion HDL/Modulos/Normalizer-2.md",
-    "home/isaac/Documents/Cinvestav/Tesis/Thesis References/S&C.pdf.md",
     "home/isaac/Documents/Cinvestav/Tesis/Thesis References",
     "home/isaac/Documents/Cinvestav/Tesis",
     "home/isaac/Documents/Cinvestav",
@@ -268,8 +266,6 @@
     "home/isaac",
     "home",
     "Teoría",
-    "Recepcion HDL/Modulos/FFT.md",
-    "Objetivos",
-    "home/isaac/Documents/Cinvestav/Tesis/Thesis References/1483En_desarrollo.pdf.md"
+    "Objetivos"
   ]
 }

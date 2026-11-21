@@ -23,7 +23,7 @@ diffSyncMetricLTF  = [];
 
 delayFactor = [1 2 3 4 5 6 7];
 
-ACTIVE_TDL_CHANNEL = true;
+ACTIVE_TDL_CHANNEL = false;
 
 %% Channel Model
 if ACTIVE_TDL_CHANNEL              
@@ -128,26 +128,14 @@ for delay = delayFactor
         if isempty(syncMetricLTF)            
             syncMetricLenLTF = length(syncMLTF);
             diffSyncMLenLTF = length(diffSyncMLTF);
-            % syncMetricLTF = zeros(length(SNR_dB), it, syncMetricLenLTF);
-            % diffSyncMetricLTF = zeros(length(SNR_dB), it, diffSyncMLenLTF);
             syncMetricLTF = zeros(length(delayFactor), it, syncMetricLenLTF);
             diffSyncMetricLTF = zeros(length(delayFactor), it, diffSyncMLenLTF);
         end
-        % syncMetricLTF(SNR==SNR_dB, i, :) = syncMLTF;
-        % diffSyncMetricLTF(SNR==SNR_dB, i, :) = diffSyncMLTF;
         syncMetricLTF(delay==delayFactor, i, :) = syncMLTF;
         diffSyncMetricLTF(delay==delayFactor, i, :) = diffSyncMLTF;
 
    
         truePayloadStart = trueLTFStart + length(preamLong);
-        % payloadStart = EstSTF.index + EstLTF.index - 1;
-        % 
-        % % Sync index must be a valid point for the fft
-        % if payloadStart < truePayloadStart - GI + 1 ...
-        %         || payloadStart > truePayloadStart + 1
-        %     syncFailedLTF(SNR == SNR_dB, i) = true;
-        %     continue;
-        % end
             
     end
 end
@@ -274,31 +262,6 @@ fprintf('Relative variance LTF = %0.5f\n', mean(relVarLTF));
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %% Functions
-function preamLong = generatePreambleLTF()
-    k = -26:26;
-    L = [1 1 -1 -1 1 1 -1 1 -1 1 1 1 1 1 1 -1 -1 1 1 -1 1 -1 1 1 1 1 ...
-         0 ...
-         1 -1 -1 1 1 -1 1 -1 1 -1 -1 -1 -1 -1 1 1 -1 -1 1 -1 1 -1 1 1 1 1];
-    
-    Lfft = zeros(1,64);
-    Lfft(mod(k,64)+1) = L;          % k negativo -> bins 64+k
-    
-    l64  = ifft(Lfft);
-    GI2 = 32;
-    preamLong = [l64(GI2+1:64) l64 l64];    % GI2 + T1 + T2 = 160 muestras
-end
-
-function preamShort = generatePreambleSTF()
-    k    = [-24 -20 -16 -12 -8 -4 4 8 12 16 20 24];
-    vals = (1+1j) * [1 -1 1 -1 -1 1 -1 -1 1 1 1 1];
-    
-    S = zeros(1,64);
-    S(mod(k,64)+1) = sqrt(13/6) * vals;   % mapeo a bins FFT (k negativo -> 64+k)
-    
-    s64   = ifft(S);                       % 64 muestras, periodo de 16
-    preamShort = repmat(s64(1:16), 1, 10);      % 160 muestras = 8 µs
-end
-
 function [EstVals, syncMetric, diffSyncM] = WifiSyncLTF(RxSignal, DELAY_FACTOR)
 %% Parameters
 DETECTION_THRESHOLD = 0.72;
@@ -366,10 +329,11 @@ EstVals.cfo = angle(meanAutocorr) / L;
 EstVals.syncSucceeded = true;
 end
 
-function [EstVals, syncMetric, diffSyncM] = WifiSyncSTF(RxSignal, DELAY_FACTOR)
+function [EstVals, syncMetric, diffSyncM] = WifiSyncSTF(RxSignal, delayFactor)
 %% Parameters
 L = 16;
-DETECTION_THRESHOLD = 0.72;
+PLATEAU_THRESHOLD = 0.30;
+DIFF_THRESHOLD = -0.20;
 MIN_POWER_THRESHOLD = 0.0004;
 
 %% Return values
@@ -378,7 +342,7 @@ EstVals.index = 0; % Index of LTF start
 EstVals.syncSucceeded = false;
 EstVals.cfo = 0; % rad/sample
 
-%% STF detection
+%% Metrics
 if length(RxSignal) < 2*L
     return;
 end
@@ -394,36 +358,49 @@ powerMetricDelayed = delayseq(powerMetric, L);
 
 syncMetric = abs(autocorrMetric).^2 ./ ...
     max(powerMetric .* powerMetricDelayed, MIN_POWER_THRESHOLD);
-% plot(syncMetric);
+
+%% Differences
+delayedSyncM = delayseq(syncMetric, delayFactor); % M{D-delayFactor}
+diffSyncM = syncMetric - delayedSyncM;
 
 
 %% Detect STF
-% detectionMask = syncMetric > DETECTION_THRESHOLD;
-% plateauIndexes = find(detectionMask);
-% 
-% if isempty(plateauIndexes)
-%     return;
-% end
-% 
-% initialDetectionIndex = plateauIndexes(1);
-% lastDetectionIndex = plateauIndexes(end);
-% 
-% % Ensure enough samples remain for CFO estimation
-% if lastDetectionIndex - L + 1 < 0
-%     return;
-% end
+plateauMask = syncMetric > PLATEAU_THRESHOLD;
+% Implementar filtro. Al menos una ventana grande antes de superar el
+% umbral.
 
-%% Differences
-delayedSyncM = delayseq(syncMetric, DELAY_FACTOR); % M{D-6}
-diffSyncM = syncMetric - delayedSyncM;
-return;
+diffMask = diffSyncM <= DIFF_THRESHOLD;
 
-%% Best index for FFT
-EstVals.index = ceil((lastDetectionIndex + initialDetectionIndex)/2);
+minWindowLen = 2*L;
+longPlateauWindowMask = zeros(1, length(syncMetric));
+plateauCount = 0;
+for i = 1:length(syncMetric)
+    if plateauMask(i) && plateauCount<minWindowLen 
+        plateauCount = plateauCount+1; 
+    elseif ~plateauMask(i) && plateauCount>0
+        plateauCount = plateauCount-1;
+    end
+    longPlateauWindowMask(i) = plateauCount >= minWindowLen-3;
+end
+
+candidatesMask = longPlateauWindowMask & diffMask;
+
+if ~any(candidatesMask)
+    return;
+end
+
+% Best index for FFT
+candidatesIndexes = find(candidatesMask);
+EstVals.index = candidatesIndexes(1)-(delayFactor-1);
+
+% Ensure enough samples remain for CFO estimation
+if EstVals.index - L + 1 < 1
+    return;
+end
 
 %% Coarse CFO estimation
-cfoWindow = lastDetectionIndex - L + 1: lastDetectionIndex;
-meanAutocorr = mean(autocorrMetric(cfoWindow));
+cfoWindow = EstVals.index - L + 1: EstVals.index;
+meanAutocorr = mean(autocorrSignal(cfoWindow));
 
 EstVals.cfo = angle(meanAutocorr) / L;
 EstVals.syncSucceeded = true;

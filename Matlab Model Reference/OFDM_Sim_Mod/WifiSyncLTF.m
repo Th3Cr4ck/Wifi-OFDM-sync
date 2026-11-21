@@ -1,9 +1,6 @@
 function [EstVals] = WifiSyncLTF(RxSignal)
 %% Parameters
-DETECTION_THRESHOLD = 0.72;
-MIN_POWER_THRESHOLD = 0.004;
 L = 64; % Period for correlation
-GI2 = 32; % Guard interval LTF
 
 %% Return values
 EstVals = struct;
