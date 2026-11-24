@@ -5,7 +5,13 @@ function preamLong = generatePreambleLTF()
          1 -1 -1 1 1 -1 1 -1 1 -1 -1 -1 -1 -1 1 1 -1 -1 1 -1 1 -1 1 1 1 1];
     
     Lfft = zeros(1,64);
-    Lfft(mod(k,64)+1) = L;          % k negativo -> bins 64+k
+
+    % Suportadoras negativas: k = -26:-1
+    Lfft(39:64) = L(1:26);
+    % Suportadoras positivas: k = 1:26
+    Lfft(2:27) = L(28:53);
+    % Subportadora en DC: k = 0
+    Lfft(1) = L(27);
     
     l64  = ifft(Lfft);
     GI2 = 32;
