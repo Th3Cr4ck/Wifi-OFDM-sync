@@ -34,7 +34,7 @@ diffSyncM = syncMetric - delayedSyncM;
 
 %% Detect STF
 plateauMask = syncMetric > PLATEAU_THRESHOLD;
-% Implementar filtro. Al menos una ventana grande antes de superar el
+% Filtro. Al menos una ventana grande antes de superar el
 % umbral.
 
 diffMask = diffSyncM <= DIFF_THRESHOLD;

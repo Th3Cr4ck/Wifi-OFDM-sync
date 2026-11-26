@@ -4,7 +4,6 @@ L = 64; % Period for correlation
 
 %% Return values
 EstVals = struct;
-EstVals.index = 0; % Fin del preambulo e inicio del simbolo OFDM (con CP)
 EstVals.syncSucceeded = false;
 EstVals.cfo = 0;
 

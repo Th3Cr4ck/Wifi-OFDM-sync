@@ -11,12 +11,14 @@ GI = 16;
 Mary = 16;
 initialDelay = 200;  % Initial zeros
 SNR_dB = 5:5:50;
-it = 4000;
+it = 8000;
 delayFactor = 4;
 
 estIndexError = zeros(length(SNR_dB), it);
 
-ACTIVE_TDL_CHANNEL = true;
+ACTIVE_TDL_CHANNEL = false;
+ACTIVE_TGN_CHANNEL = true;
+RESET_CHANNEL = true;
 
 %% Channel Model
 if ACTIVE_TDL_CHANNEL              
@@ -25,14 +27,31 @@ if ACTIVE_TDL_CHANNEL
     v_ms = v_kmh * 1000/3600;     % convert to m/s
     Fd_max = (v_ms/c) * Fc;       % maximum Doppler frequency in Hz
     
-    tdl = nrTDLChannel;
-    tdl.DelayProfile = 'TDL-A';
-    tdl.DelaySpread = 400e-9;
-    tdl.MaximumDopplerShift = Fd_max;
-    tdl.SampleRate = Fs;
-    tdl.NumReceiveAntennas = 1;
+    channel = nrTDLChannel;
+    channel.DelayProfile = 'TDL-D';
+    channel.DelaySpread = 400e-9;
+    channel.MaximumDopplerShift = Fd_max;
+    channel.SampleRate = Fs;
+    channel.NumReceiveAntennas = 1;
+
+    offsetChannel = info(channel).ChannelFilterDelay;
 end
 
+if ACTIVE_TGN_CHANNEL
+    channel = wlanTGnChannel;
+    channel.DelayProfile = "Model-D";
+    %tgn.LargeScaleFadingEffect = "Pathloss and shadowing";
+    channel.SampleRate = Fs;
+    channel.CarrierFrequency = Fc;
+    channel.NumReceiveAntennas = 1;
+    channel.PathGainsOutputPort = true;
+
+    % Reinitialize filters and the randon number stream to the value of the
+    % Seed property. This reuslts in the same channel realization.
+    channel.RandomStream = "mt19937ar with seed";
+
+    offsetChannel = info(channel).ChannelFilterDelay;
+end
 
 %% Generate preamble
 preamShort = generatePreambleSTF();
@@ -46,51 +65,53 @@ scaleFactorLong = sqrt(preamPower) / sqrt(mean(abs(preamLong).^2));
 preamShort = preamShort * scaleFactorShort;
 preamLong = preamLong * scaleFactorLong;
 
-for SNR = SNR_dB
-    for i = 1:it
-      %% Generate payload
-        % 52 active subcarriers, excluding DC
-        activeSubcarriers = [-26:-1 1:26];
-        
-        transmittedBits = round(rand(52*log2(Mary), 1));
-        payloadSymbols = qammod(transmittedBits, Mary, ...
-            'InputType', 'bit', 'UnitAveragePower', true).';
-           
-        X = zeros(1,Nfft);
-        activeBins = mod(activeSubcarriers, Nfft) + 1;
-        X(activeBins) = payloadSymbols;
-        
-        payloadUseful = ifft(X);               
-                   
-        % Normalize power
-        payloadScale = 1 / sqrt(mean(abs(payloadUseful).^2));
-        payloadUseful = payloadUseful * payloadScale;        
+for i = 1:it        
+    %% Generate payload
+    % 52 active subcarriers, excluding DC
+    activeSubcarriers = [-26:-1 1:26];
+    
+    transmittedBits = round(rand(52*log2(Mary), 1));
+    payloadSymbols = qammod(transmittedBits, Mary, ...
+        'InputType', 'bit', 'UnitAveragePower', true).';
+       
+    X = zeros(1,Nfft);
+    activeBins = mod(activeSubcarriers, Nfft) + 1;
+    X(activeBins) = payloadSymbols;
+    
+    payloadUseful = ifft(X);               
+               
+    % Normalize power
+    payloadScale = 1 / sqrt(mean(abs(payloadUseful).^2));
+    payloadUseful = payloadUseful * payloadScale;        
 
-        % Add CP
-        payload = [payloadUseful(end-GI+1:end), payloadUseful];  
+    % Add CP
+    payload = [payloadUseful(end-GI+1:end), payloadUseful];  
                         
-        %% Assemble transmitted frame
-        txFrame = [zeros(1,initialDelay), ...
-           preamShort, ...
-           preamLong, ...
-           payload, ...
-           zeros(1, initialDelay/2)];
-        
-       %% TDL Channel
-        if ACTIVE_TDL_CHANNEL                          
-            [rxFrame, pathGains] = tdl(transpose(txFrame));
-            offsetChannel = nrPerfectTimingEstimate(pathGains, getPathFilters(tdl));
-            trueSTFStart = initialDelay + 1 + offsetChannel;
-            trueLTFStart = initialDelay + length(preamShort) + 1 + offsetChannel;
-            rxFrame = transpose(rxFrame);
-        else
-            offsetChannel = 0;
-            trueSTFStart = initialDelay + 1;
-            trueLTFStart = initialDelay + length(preamShort) + 1;
-            rxFrame = txFrame;
-        end
-     
+    %% Assemble transmitted frame
+    txFrame = [zeros(1,initialDelay), ...
+       preamShort, ...
+       preamLong, ...
+       payload, ...
+       zeros(1, initialDelay/2)];
 
+    %% TDL Channel
+    if ACTIVE_TDL_CHANNEL || ACTIVE_TGN_CHANNEL  
+        if RESET_CHANNEL
+            release(channel);
+            channel.Seed = i;   % same realizations for every SNR
+        end            
+        [rxFrame, pathGains] = channel(transpose(txFrame));
+        trueSTFStart = initialDelay + 1 + offsetChannel;
+        trueLTFStart = initialDelay + length(preamShort) + 1 + offsetChannel;
+        rxFrame = transpose(rxFrame);
+    else
+        offsetChannel = 0;
+        trueSTFStart = initialDelay + 1;
+        trueLTFStart = initialDelay + length(preamShort) + 1;
+        rxFrame = txFrame;
+    end
+
+    for SNR = SNR_dB                     
         %% Add noise
         activeSignal = rxFrame(initialDelay+1:end-initialDelay/2);
         signalPower = mean(abs(activeSignal).^2);
@@ -99,10 +120,10 @@ for SNR = SNR_dB
         noise = sqrt(noisePower/2) * ...
             (randn(1,length(rxFrame)) + 1j*randn(1, length(rxFrame)));
         
-        rxFrame = rxFrame + noise;
+        rxNoisy = rxFrame + noise;
         
         %% Synchronization       
-        EstSTF = WifiSyncSTF(rxFrame, delayFactor);
+        EstSTF = WifiSyncSTF(rxNoisy, delayFactor);
     
         if EstSTF.syncSucceeded            
             estIndexError(SNR == SNR_dB, i) = EstSTF.index - trueLTFStart;
@@ -110,14 +131,14 @@ for SNR = SNR_dB
             estIndexError(SNR == SNR_dB, i) = NaN;
             continue;
         end
-
-        
+       
     end
 end
 
 %% Results 
+% Time estimation
 figure;
-plot(abs(rxFrame));
+plot(abs(rxNoisy));
 hold on;
 
 xline(trueSTFStart, '--g', 'STF start');
@@ -133,6 +154,7 @@ title('802.11a frame: Synchronization');
 grid on;
 legend('Received signal', 'STF start', 'LTF Start', 'LTF Start Detected index');
 
+% RMSE
 rmseIndexError = sqrt(mean(estIndexError.^2, 2, 'omitnan'));
 figure;
 semilogy(SNR_dB, rmseIndexError, '-o');
@@ -170,7 +192,7 @@ end
 xlabel('Timing error (samples)');
 ylabel('Probability');
 title('Timing error distribution vs SNR');
-legend(compose('%g dB', SNR_dB), 'Location', 'best');
+legend(compose('%g dB', SNR_dB), 'Location', 'northeast');
 
 % 3D Histogram
 errorEdges = -10.5:1:10.5;
