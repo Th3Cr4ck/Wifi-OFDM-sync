@@ -1,3 +1,4 @@
+addpath("Tests/WifiSyncSTF by plateau/");
 clear;
 close all;
 clc;
@@ -7,9 +8,10 @@ Fs = 10e6;
 Fc = 2.4e9;
 Nfft = 64;
 Mary = 16;
+M = 1;
 GI = 16;
-SNR_dB = 5:5:50;
-iter = 3000;
+SNR_dB = 5:5:40;
+iter = 1000;
 initialDelay = 200;  % Initial zeros
 
 CFO_norm_values = [0.1 0.2 0.5 0.8 1.2 1.6 1.8]; % CFO normzalized by subcarrier spacing
@@ -18,7 +20,7 @@ trueCFO_Hz = CFO_norm_values*Fs/Nfft;
 trueCFO = 2*pi*trueCFO_Hz/Fs;  % rad/sample
 
 ACTIVE_TDL_CHANNEL = false;
-ACTIVE_TGN_CHANNEL = false;
+ACTIVE_TGN_CHANNEL = true;
 RESET_CHANNEL = true;
 
 fullSize = size(zeros(length(CFO_norm_values), length(SNR_dB), iter));
@@ -78,26 +80,7 @@ end
 
 for m = 1:length(CFO_norm_values)
     for i = 1:iter
-        %% Generate payload
-        % 52 active subcarriers, excluding DC
-        activeSubcarriers = [-26:-1 1:26];
-        
-        txBits = round(rand(52*log2(Mary), 1));
-        payloadSymbols = qammod(txBits, Mary, ...
-            'InputType', 'bit', 'UnitAveragePower', true).';
-           
-        X = zeros(1,Nfft);
-        activeBins = mod(activeSubcarriers, Nfft) + 1;
-        X(activeBins) = payloadSymbols;
-        
-        payloadUseful = ifft(X);               
-                   
-        % Normalize power
-        payloadScale = 1 / sqrt(mean(abs(payloadUseful).^2));
-        payloadUseful = payloadUseful * payloadScale;        
-    
-        % Add CP
-        payload = [payloadUseful(end-GI+1:end), payloadUseful];   
+        [payload, payloadScale] = generatePayload(Nfft, Mary, M, GI);
             
         %% Assemble transmitted frame
         txFrame = [zeros(1,initialDelay), ...
@@ -140,7 +123,7 @@ for m = 1:length(CFO_norm_values)
             rxNoisy = rxFrame + noise;
             
             %% Run STF synchronization            
-            EstSTF = WifiSyncSTF(rxNoisy, 4);
+            EstSTF = WifiSyncSTFPlateau(rxNoisy, 4);
                         
             if ~EstSTF.syncSucceeded
                 continue;
@@ -304,7 +287,7 @@ colorbar;
 hold on;
 
 xlabel('SNR (dB)');
-ylabel('BER Gain');
+ylabel('BER Gain (dB)');
 title('BER Improvement from Fine CFO Estimation (dB)');
 
 set(gca, 'YTick', CFO_norm_values);
@@ -327,7 +310,7 @@ end
 
 grid on;
 xlabel('SNR (dB)');
-ylabel('BER Gain');
+ylabel('BER Gain (dB)');
 title('BER Improvement vs SNR');
 legend('Location', 'northeast');
 

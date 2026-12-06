@@ -8,6 +8,8 @@ clc;
 %% Parameters
 Fs = 10e6;
 Nfft = 64;
+M = 1;
+Mary = 4;
 Ng = 16;
 Fc = 2.4e9;
 SNR_dB = 10:5:50;
@@ -52,20 +54,7 @@ for m = 1:length(CFO_norm_values)
     for l = 1:length(SNR_dB)
         lSNR = SNR_dB(l);
         for i = 1:iter
-            %% Generate one OFDM QPSK payload symbol
-            % 52 active subcarriers, excluding DC
-            activeSubcarriers = [-26:-1 1:26];
-            
-            payloadSymbols = (2*randi([0 1],1,52)-1) + ...
-                1j*(2*randi([0 1],1,52)-1);
-            payloadSymbols = payloadSymbols/sqrt(2);
-            
-            X = zeros(1,Nfft);
-            X(mod(activeSubcarriers,Nfft)+1) = payloadSymbols;
-            
-            payloadUseful = ifft(X);
-            payloadUseful = payloadUseful / sqrt(mean(abs(payloadUseful).^2));
-            payload = [payloadUseful(end-Ng+1:end), payloadUseful];
+            [payload, payloadScale] = generatePayload(Nfft, Mary, M, GI);
             
             %% Assemble transmitted frame
             txFrame = [zeros(1,initialDelay), ...

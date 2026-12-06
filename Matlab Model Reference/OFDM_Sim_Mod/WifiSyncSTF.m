@@ -59,8 +59,20 @@ end
 
 % Best index for FFT
 candidatesIndexes = find(candidatesMask);
-EstVals.index = candidatesIndexes(1)-(delayFactor-1);
+EstVals.index = candidatesIndexes(1)-3;
+%EstVals.index = candidatesIndexes(1)-5;
 
+% clf; plot(syncMetric)
+% hold on; plot(diffSyncM);
+% grid on;
+% stem(plateauMask)
+% xline(368, '--');
+% yline(DIFF_THRESHOLD, '--');
+% stem(longPlateauWindowMask, 'LineStyle', 'none', 'Marker', 'x', 'MarkerSize', 10);
+% stem(-diffMask)
+% stem(candidatesMask, 'LineStyle', 'none', 'Marker', 'square', 'MarkerSize', 20)
+% 
+% disp(EstVals.index);
 % Ensure enough samples remain for CFO estimation
 if EstVals.index - L + 1 < 1
     return;

@@ -6,13 +6,13 @@ clc;
 Fs = 10e6;
 Fc = 2.4e9;
 Mary = 16;   % QAM order
-M = 20;     % OFDM Symbols by frame
+M = 1;     % OFDM Symbols by frame
 Nfft = 64;
 GI = 16;
 GI2 = 32;
-SNR_dB = 5:5:50;
+SNR_dB = 0:5:15;
 initialDelay = 200;  % Initial zeros
-iter = 4000;
+iter = 5000;
 delayFactor = 4;
 
 CFO_norm = 0.2; % CFO normzalized by subcarrier spacing
@@ -25,7 +25,7 @@ RESET_CHANNEL = true;
 
 syncFailedSTF = false(length(SNR_dB), iter);
 syncFailedLTF = false(length(SNR_dB), iter);
-BER = zeros(length(SNR_dB), iter);
+BER = nan(length(SNR_dB), iter);
 
 %% Generate preamble
 preamShort = generatePreambleSTF();
@@ -80,25 +80,7 @@ end
 
 for i = 1:iter
     %% Generate payload
-    % 52 active subcarriers, excluding DC
-    activeSubcarriers = [-26:-1 1:26];
-    
-    transmittedBits = round(rand(52*log2(Mary), 1));
-    payloadSymbols = qammod(transmittedBits, Mary, ...
-        'InputType', 'bit', 'UnitAveragePower', true).';
-       
-    X = zeros(1,Nfft);
-    activeBins = mod(activeSubcarriers, Nfft) + 1;
-    X(activeBins) = payloadSymbols;
-    
-    payloadUseful = ifft(X);               
-               
-    % Normalize power
-    payloadScale = 1 / sqrt(mean(abs(payloadUseful).^2));
-    payloadUseful = payloadUseful * payloadScale;        
-
-    % Add CP
-    payload = [payloadUseful(end-GI+1:end), payloadUseful];                             
+    [payload, payloadScale] = generatePayload(Nfft, Mary, M, GI);                            
 
     %% Assemble transmitted frame
     txFrame = [zeros(1,initialDelay), ...
@@ -155,7 +137,7 @@ for i = 1:iter
         if ~ismember(EstSTF.index, validIndexRange)
             EstSTF.syncSucceeded = false;
             syncFailedSTF(l, i) = true;
-            continue;
+            %continue;
         end
         
         % Correct coarse CFO
@@ -166,7 +148,7 @@ for i = 1:iter
         
         if ~EstLTF.syncSucceeded
             syncFailedLTF(l, i) = true;
-            continue;                                             
+            %continue;                                             
         end
 
         % Correct coarse + fine CFO
@@ -238,8 +220,9 @@ grid on;
 legend('Received signal', 'STF start', 'LTF start', 'LTF Detected index');
 
 figure;
-ok = ~(syncFailedSTF | syncFailedLTF);
-BERmean = sum(BER .* ok, 2) ./ max(sum(ok, 2), 1);
+%ok = ~(syncFailedSTF | syncFailedLTF);
+%BERmean = sum(BER .* ok, 2) ./ max(sum(ok, 2), 1);
+BERmean = mean(BER, 2, 'omitnan');
 semilogy(SNR_dB, BERmean);
 grid on;
 title('BER vs SNR');

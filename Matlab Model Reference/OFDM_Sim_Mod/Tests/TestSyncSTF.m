@@ -1,28 +1,27 @@
 addpath('..');
 clc;
 clear;
-close all;
+%close all;
 
 %% Parameters
 Fs = 10e6;
 Fc = 2.4e9;
 Mary = 16;   % QAM order
-M = 20;     % OFDM Symbols by frame
+M = 5;     % OFDM Symbols by frame
 Nfft = 64;
 GI = 16;
 GI2 = 32;
 initialDelay = 200;  % Initial zeros
-SNR_dB = 5:5:50;
-it = 2000;
+SNR_dB = 0:5:50;
+it = 10000;
 delayFactor = 4;
 
 syncFailedSTF = false(length(SNR_dB), it);
-syncFailedLTF = false(length(SNR_dB), it);
-BER = zeros(length(SNR_dB), it);
+BER = nan(length(SNR_dB), it);
 
-ACTIVE_TDL_CHANNEL = true;
-ACTIVE_TGN_CHANNEL = false;
-RESET_CHANNEL = true;
+ACTIVE_TDL_CHANNEL = false;
+ACTIVE_TGN_CHANNEL = true;
+RESET_CHANNEL = false;
 
 %% Channel Model
 if ACTIVE_TDL_CHANNEL              
@@ -76,26 +75,7 @@ preamShort = preamShort * scaleFactorShort;
 preamLong = preamLong * scaleFactorLong;
 
 for i = 1:it        
-    %% Generate payload
-    % 52 active subcarriers, excluding DC
-    activeSubcarriers = [-26:-1 1:26];
-    
-    transmittedBits = round(rand(52*log2(Mary), 1));
-    payloadSymbols = qammod(transmittedBits, Mary, ...
-        'InputType', 'bit', 'UnitAveragePower', true).';
-       
-    X = zeros(1,Nfft);
-    activeBins = mod(activeSubcarriers, Nfft) + 1;
-    X(activeBins) = payloadSymbols;
-    
-    payloadUseful = ifft(X);               
-               
-    % Normalize power
-    payloadScale = 1 / sqrt(mean(abs(payloadUseful).^2));
-    payloadUseful = payloadUseful * payloadScale;        
-
-    % Add CP
-    payload = [payloadUseful(end-GI+1:end), payloadUseful];  
+   [payload, payloadScale] = generatePayload(Nfft, Mary, M, GI);
                         
     %% Assemble transmitted frame
     txFrame = [zeros(1,initialDelay), ...
@@ -161,12 +141,21 @@ for i = 1:it
         validIndexRange = trueLTFStart-GI+1:trueLTFStart;
         if ~ismember(EstSTF.index, validIndexRange)
             EstSTF.syncSucceeded = false;
-            syncFailedSTF(SNR == SNR_dB, i) = true;
-            continue;
+            syncFailedSTF(SNR == SNR_dB, i) = true;         
+            %continue;
         end
+
+        % Correct CFO
+        % n = 0:length(rxFrame)-1;
+        % rxNoisy = rxNoisy .* exp(-1j*EstSTF.cfo*n);
 
         truePayloadStart = trueLTFStart + length(preamLong);
         payloadStart = EstSTF.index+160;
+
+        symbolLen = GI + Nfft;
+        if payloadStart + M*symbolLen - 1 > length(rxNoisy)
+            continue;
+        end
 
    
         %% Channel estimation using LTF
@@ -186,18 +175,21 @@ for i = 1:it
         % Known transmitted LTF in frequency domain
         Xltf = fft(preamLong(GI2+1:GI2+Nfft), Nfft);
         
-        % Estimate channel LMMSE
+        % Estimate channel LMMSE-like
         H_hat = Yltf .* conj(Xltf) ./ (Xltf .* conj(Xltf)+1e-6);
         h_hat = ifft(H_hat);
         
         %% Equalization
         % Remove CP
-        rxPayload = rxNoisy(payloadStart+GI : payloadStart+GI+Nfft-1);
+        rxPayload = rxNoisy(payloadStart : payloadStart + M*symbolLen - 1);
+        rxPayload = reshape(rxPayload, symbolLen, M);
+        rxPayload = rxPayload(GI+1:end, :); % Nfft x M
         
-        Y = fft(rxPayload, Nfft);
+        Y = fft(rxPayload, Nfft, 1);
         
-        % Zero-forcing equalization
-        equalizedSymbols = Y(activeBins) ./ H_hat(activeBins);     
+        % Zero-forcing equalization   
+        Hcol = H_hat(activeBins).';
+        equalizedSymbols = Y(activeBins, :) ./ (Hcol + 1e-6);  % 52 x M
         equalizedSymbols = equalizedSymbols / payloadScale;
                 
         % Constellation
@@ -215,18 +207,19 @@ end
 
 %% Results 
 figure;
-ok = ~(syncFailedSTF | syncFailedLTF);
-BERmean = sum(BER .* ok, 2) ./ max(sum(ok, 2), 1);
+%ok = ~(syncFailedSTF | syncFailedLTF);
+%BERmean = sum(BER .* ok, 2) ./ max(sum(ok, 2), 1);
+BERmean = mean(BER, 2, 'omitnan');
 nonzeroElements = length(find(BERmean));
-semilogy(SNR_dB(1:nonzeroElements), BERmean(1:nonzeroElements));
+semilogy(SNR_dB(1:nonzeroElements), BERmean(1:nonzeroElements), 'LineWidth', 2);
 xlabel('SNR (dB)');
 ylabel('BER');
 grid on;
 
-figure;
-failRatio = sum(syncFailedLTF | syncFailedSTF, 2) ./it;
-plot(SNR_dB, failRatio);
-xlabel('SNR (dB)');
-ylabel('Sync Failed Ratio');
-title('Synchronization Failure Ratio');
-grid on;
+% figure;
+% failRatio = sum(syncFailedLTF | syncFailedSTF, 2) ./it;
+% plot(SNR_dB, failRatio);
+% xlabel('SNR (dB)');
+% ylabel('Sync Failed Ratio');
+% title('Synchronization Failure Ratio');
+% grid on;

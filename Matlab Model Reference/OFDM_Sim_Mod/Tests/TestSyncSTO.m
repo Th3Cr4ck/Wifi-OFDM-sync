@@ -1,7 +1,7 @@
 addpath('..');
 clc;
 clear;
-close all;
+%close all;
 
 %% Parameters
 Fs = 10e6;
@@ -9,9 +9,10 @@ Fc = 2.4e9;
 Nfft = 64;
 GI = 16;
 Mary = 16;
+M = 1;
 initialDelay = 200;  % Initial zeros
-SNR_dB = 5:5:50;
-it = 8000;
+SNR_dB = 0:5:50;
+it = 10000;
 delayFactor = 4;
 
 estIndexError = zeros(length(SNR_dB), it);
@@ -67,25 +68,7 @@ preamLong = preamLong * scaleFactorLong;
 
 for i = 1:it        
     %% Generate payload
-    % 52 active subcarriers, excluding DC
-    activeSubcarriers = [-26:-1 1:26];
-    
-    transmittedBits = round(rand(52*log2(Mary), 1));
-    payloadSymbols = qammod(transmittedBits, Mary, ...
-        'InputType', 'bit', 'UnitAveragePower', true).';
-       
-    X = zeros(1,Nfft);
-    activeBins = mod(activeSubcarriers, Nfft) + 1;
-    X(activeBins) = payloadSymbols;
-    
-    payloadUseful = ifft(X);               
-               
-    % Normalize power
-    payloadScale = 1 / sqrt(mean(abs(payloadUseful).^2));
-    payloadUseful = payloadUseful * payloadScale;        
-
-    % Add CP
-    payload = [payloadUseful(end-GI+1:end), payloadUseful];  
+   [payload, payloadScale] = generatePayload(Nfft, Mary, M, GI);
                         
     %% Assemble transmitted frame
     txFrame = [zeros(1,initialDelay), ...
@@ -168,9 +151,13 @@ figure;
 hold on;
 grid on;
 
-colors = lines(length(SNR_dB));
-
+colors = lines(ceil(length(SNR_dB)/2));
+icolor = 1;
 for k = 1:length(SNR_dB)
+    if mod(k, 2) == 0
+        continue
+    end
+
     validErrors = estIndexError(k, ~isnan(estIndexError(k,:)));
 
     if ~isempty(validErrors)        
@@ -183,16 +170,18 @@ for k = 1:length(SNR_dB)
             'BinEdges', binEdges, ...            
             'DisplayStyle', 'stairs', ...
             'Normalization', 'probability', ...
-            'EdgeColor', colors(k,:), ...
+            'EdgeColor', colors(icolor,:), ...
             'LineWidth', 1.5);
         xlim([-10.5 10.5]);
+
+        icolor = icolor + 1;
     end
 end
 
 xlabel('Timing error (samples)');
 ylabel('Probability');
 title('Timing error distribution vs SNR');
-legend(compose('%g dB', SNR_dB), 'Location', 'northeast');
+legend(compose('%g dB', 0:10:55), 'Location', 'northeast');
 
 % 3D Histogram
 errorEdges = -10.5:1:10.5;
@@ -268,13 +257,46 @@ ax.XTickLabel = {'Fail', 'Succeed'};
 ax.YTick = 1:length(SNR_dB);
 ax.YTickLabel = SNR_dB;
 
-figure; 
-detectionFail = isnan(estIndexError);
-syncFail = detectionFail | ~ismember(estIndexError, freeISIErrorRange);
-plot(SNR_dB, sum(detectionFail, 2) ./ it, 'DisplayName', 'Sync Detection Failure');
-hold on; plot(SNR_dB, sum(syncFail, 2) ./ it, 'DisplayName', 'Total Sync Failure');
+outcomeProb = zeros(length(SNR_dB), 3);
+
+for k = 1:length(SNR_dB)
+    e = estIndexError(k,:);
+
+    detectionFail = isnan(e);
+    falsePositive = ~detectionFail & ~ismember(e, freeISIErrorRange);
+    syncSuccess = ~detectionFail & ~falsePositive;
+
+    outcomeProb(k,1) = sum(detectionFail) / it;
+    outcomeProb(k,2) = sum(falsePositive) / it;
+    outcomeProb(k,3) = sum(syncSuccess) / it;
+end
+
+% Stacked outcome probability
+figure;
+bar(SNR_dB, outcomeProb, 'stacked');
+%bar(SNR_dB, outcomeProb);
+
 xlabel('SNR (dB)');
-ylabel('Synchronization Failure Ratio');
+ylabel('Probability');
+title('Synchronization outcome distribution');
+legend('Detection failure', 'False positive', ...
+       'Successful synchronization', 'Location', 'northeast');
+ylim([0 1]);
 grid on;
-title('Synchronization Failure');
-legend;
+
+% Sync error rate
+figure;
+idx5db = find(SNR_dB >= 5);
+plot(SNR_dB(idx5db), outcomeProb(idx5db,1), '-o', ...
+    'LineWidth', 1.5, 'DisplayName', 'Detection failure');
+hold on;
+plot(SNR_dB(idx5db), outcomeProb(idx5db,2), '-s', ...
+    'LineWidth', 1.5, 'DisplayName', 'False positive');
+plot(SNR_dB(idx5db), outcomeProb(idx5db,1) + outcomeProb(idx5db,2), '-^', ...
+    'LineWidth', 1.5, 'DisplayName', 'Total synchronization failure');
+
+xlabel('SNR (dB)');
+ylabel('Probability');
+title('Synchronization error rates');
+legend('Location', 'northeast');
+grid on;
