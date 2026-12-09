@@ -39,6 +39,7 @@ if ACTIVE_TDL_CHANNEL
 
     pathFilters = getPathFilters(channel).';
     offsetChannel = info(channel).ChannelFilterDelay;
+    isiSamples = 4;
 end
 
 if ACTIVE_TGN_CHANNEL
@@ -59,6 +60,7 @@ if ACTIVE_TGN_CHANNEL
     chInfo = info(channel);
     pathFilters = chInfo.ChannelFilterCoefficients;
     offsetChannel = chInfo.ChannelFilterDelay;
+    isiSamples = 4; % Covers estimated 95% of energy at Model-F worst case
 end
 
 
@@ -75,7 +77,7 @@ preamShort = preamShort * scaleFactorShort;
 preamLong = preamLong * scaleFactorLong;
 
 for i = 1:it        
-   [payload, payloadScale] = generatePayload(Nfft, Mary, M, GI);
+   [payload, payloadScale, transmittedBits] = generatePayload(Nfft, Mary, M, GI);
                         
     %% Assemble transmitted frame
     txFrame = [zeros(1,initialDelay), ...
@@ -111,6 +113,7 @@ for i = 1:it
             % H_true_same(~mask) = 0;
     else
         offsetChannel = 0;
+        isiSamples = 0;
         trueSTFStart = initialDelay + 1;
         trueLTFStart = initialDelay + length(preamShort) + 1;
         rxFrame = txFrame;
@@ -141,17 +144,17 @@ for i = 1:it
                 syncFailedSTF(k, SNR == SNR_dB, i) = true;
                 continue;
             end
-    
-            EstSTF.index=EstSTF.index-4; % Simulation only, see ChannelFilterDelay
-    
+                
             % Sync index must be a valid point for the fft
-            validIndexRange = trueLTFStart-GI+1:trueLTFStart;
+            validIndexRange = trueLTFStart-GI+1+isiSamples:trueLTFStart;
             if ~ismember(EstSTF.index, validIndexRange)
                 EstSTF.syncSucceeded = false;
                 syncFailedSTF(k, SNR == SNR_dB, i) = true;         
                 %continue;
             end
     
+            EstSTF.index=EstSTF.index-4; % Simulation only, see ChannelFilterDelay
+
             % Correct CFO
             % n = 0:length(rxFrame)-1;
             % rxNoisy = rxNoisy .* exp(-1j*EstSTF.cfo*n);
@@ -235,44 +238,3 @@ legend;
 % ylabel('Sync Failed Ratio');
 % title('Synchronization Failure Ratio');
 % grid on;
-
-
-%% Functions
-function preamLong = generatePreambleLTF()
-    k = -26:26;
-    L = [1 1 -1 -1 1 1 -1 1 -1 1 1 1 1 1 1 -1 -1 1 1 -1 1 -1 1 1 1 1 ...
-         0 ...
-         1 -1 -1 1 1 -1 1 -1 1 -1 -1 -1 -1 -1 1 1 -1 -1 1 -1 1 -1 1 1 1 1];
-    
-    Lfft = zeros(1,64);
-
-    % Suportadoras negativas: k = -26:-1
-    Lfft(39:64) = L(1:26);
-    % Suportadoras positivas: k = 1:26
-    Lfft(2:27) = L(28:53);
-    % Subportadora en DC: k = 0
-    Lfft(1) = L(27);
-    
-    l64  = ifft(Lfft);
-    GI2 = 32;
-    preamLong = [l64(GI2+1:64) l64 l64];    % GI2 + T1 + T2 = 160 muestras
-end
-
-function preamShort = generatePreambleSTF()
-    k = [-24 -20 -16 -12 -8 -4 4 8 12 16 20 24];
-    vals = (1+1j) * [1 -1 1 -1 -1 1 -1 -1 1 1 1 1];
-    
-    % The multiplication by a factor of √(13/6) is in order to normalize 
-    % the average power of the resulting OFDM symbol, which utilizes 
-    % 12 out of 52 subcarriers.
-    vals = vals * sqrt(13/6);
-   
-    S = zeros(1,64);
-
-    % Mapear subportadoras negativas y positivas
-    S(64 + k(k < 0) + 1) = vals(k < 0);
-    S(k(k > 0) + 1) = vals(k > 0);
-    
-    s64   = ifft(S);                       % 64 muestras, periodo de 16
-    preamShort = repmat(s64(1:16), 1, 10); % 160 muestras
-end

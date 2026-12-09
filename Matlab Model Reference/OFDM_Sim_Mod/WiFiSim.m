@@ -80,7 +80,7 @@ end
 
 for i = 1:iter
     %% Generate payload
-    [payload, payloadScale] = generatePayload(Nfft, Mary, M, GI);                            
+    [payload, payloadScale, transmittedBits] = generatePayload(Nfft, Mary, M, GI);                            
 
     %% Assemble transmitted frame
     txFrame = [zeros(1,initialDelay), ...

@@ -11,8 +11,8 @@ GI = 16;
 Mary = 16;
 M = 1;
 initialDelay = 200;  % Initial zeros
-SNR_dB = 0:5:50;
-it = 10000;
+SNR_dB = 0:5:40;
+it = 6000;
 delayFactor = 4;
 
 estIndexError = zeros(length(SNR_dB), it);
@@ -36,6 +36,7 @@ if ACTIVE_TDL_CHANNEL
     channel.NumReceiveAntennas = 1;
 
     offsetChannel = info(channel).ChannelFilterDelay;
+    isiSamples = 4;
 end
 
 if ACTIVE_TGN_CHANNEL
@@ -52,6 +53,7 @@ if ACTIVE_TGN_CHANNEL
     channel.RandomStream = "mt19937ar with seed";
 
     offsetChannel = info(channel).ChannelFilterDelay;
+    isiSamples = 4;
 end
 
 %% Generate preamble
@@ -68,7 +70,7 @@ preamLong = preamLong * scaleFactorLong;
 
 for i = 1:it        
     %% Generate payload
-   [payload, payloadScale] = generatePayload(Nfft, Mary, M, GI);
+   [payload, payloadScale, transmittedBits] = generatePayload(Nfft, Mary, M, GI);
                         
     %% Assemble transmitted frame
     txFrame = [zeros(1,initialDelay), ...
@@ -89,6 +91,7 @@ for i = 1:it
         rxFrame = transpose(rxFrame);
     else
         offsetChannel = 0;
+        isiSamples = 0;
         trueSTFStart = initialDelay + 1;
         trueLTFStart = initialDelay + length(preamShort) + 1;
         rxFrame = txFrame;
@@ -146,117 +149,117 @@ ylabel('Timing RMSE (samples)');
 grid on;
 title('STF Timing Estimation Performance');
 
-% Normalized Histogram
-figure;
-hold on;
-grid on;
+% Heatmap: error timing distribution
+edges   = -14.5:1:6.5;                % centeder bins on -14 ... 6
+centers = edges(1:end-1) + 0.5;
 
-colors = lines(ceil(length(SNR_dB)/2));
-icolor = 1;
-for k = 1:length(SNR_dB)
-    if mod(k, 2) == 0
-        continue
-    end
+nSNR = length(SNR_dB);
+P = zeros(nSNR, numel(centers));      % rows: SNR, cols: timing error
 
+for k = 1:nSNR
     validErrors = estIndexError(k, ~isnan(estIndexError(k,:)));
-
-    if ~isempty(validErrors)        
-        
-        minVal = floor(min(validErrors));
-        maxVal = ceil(max(validErrors));
-        binEdges = (minVal-0.5):1:(maxVal+0.5);
-
-        histogram(validErrors, ...
-            'BinEdges', binEdges, ...            
-            'DisplayStyle', 'stairs', ...
-            'Normalization', 'probability', ...
-            'EdgeColor', colors(icolor,:), ...
-            'LineWidth', 1.5);
-        xlim([-10.5 10.5]);
-
-        icolor = icolor + 1;
-    end
+    if isempty(validErrors), continue; end
+    P(k,:) = histcounts(validErrors, edges, 'Normalization', 'probability');
 end
+
+figure;
+imagesc(centers, SNR_dB, P);
+set(gca, 'YDir', 'reverse');
+colormap(turbo);
+cb = colorbar;
+cb.Label.String = 'Probability';
+
+set(gca, 'XTick', centers);
+if numel(SNR_dB) <= 20
+    set(gca, 'YTick', SNR_dB);
+end
+
+xline(0.5, '--w', 'Error > 0', ...   % 0 mark
+'LineWidth', 2, ...
+'LabelVerticalAlignment', 'bottom', ...
+'LabelHorizontalAlignment', 'right', ...
+'FontWeight', 'bold');
 
 xlabel('Timing error (samples)');
-ylabel('Probability');
+ylabel('SNR (dB)');
 title('Timing error distribution vs SNR');
-legend(compose('%g dB', 0:10:55), 'Location', 'northeast');
+
 
 % 3D Histogram
-errorEdges = -10.5:1:10.5;
-errorCenters = errorEdges(1:end-1) + 0.5;
-
-H = zeros(length(SNR_dB), length(errorCenters));
-
-for k = 1:length(SNR_dB)
-    validErrors = estIndexError(k, ~isnan(estIndexError(k,:)));
-
-    H(k,:) = histcounts(validErrors, errorEdges, ...
-        'Normalization', 'probability');
-end
-
- 
-% Categorias: fallo, error negativo, error cero, error positivo
-outcomeProb = zeros(length(SNR_dB), 4);
-
-for k = 1:length(SNR_dB)
-    e = estIndexError(k,:);
-
-    failed = isnan(e);
-    valid = ~failed;
-
-    outcomeProb(k,1) = sum(failed) / it;
-    outcomeProb(k,2) = sum(e(valid) > 0) / it;
-    outcomeProb(k,3) = sum(e(valid) == 0) / it;
-    outcomeProb(k,4) = sum(e(valid) < 0) / it;   
-    
-end
-
-figure;
-bar3(outcomeProb);
-
-xlabel('Results');
-ylabel('SNR (dB)');
-zlabel('Probability');
-title('Synchronization results distribution');
-grid on;
-
-ax = gca;
-ax.XTick = 1:4;
-ax.XTickLabel = {'Detection failed','Positive error','Exact','Negative error'};
-ax.YTick = 1:length(SNR_dB);
-ax.YTickLabel = SNR_dB;
+% errorEdges = -10.5:1:10.5;
+% errorCenters = errorEdges(1:end-1) + 0.5;
+% 
+% H = zeros(length(SNR_dB), length(errorCenters));
+% 
+% for k = 1:length(SNR_dB)
+%     validErrors = estIndexError(k, ~isnan(estIndexError(k,:)));
+% 
+%     H(k,:) = histcounts(validErrors, errorEdges, ...
+%         'Normalization', 'probability');
+% end
+% 
+% 
+% % Categorias: fallo, error negativo, error cero, error positivo
+% outcomeProb = zeros(length(SNR_dB), 4);
+% 
+% for k = 1:length(SNR_dB)
+%     e = estIndexError(k,:);
+% 
+%     failed = isnan(e);
+%     valid = ~failed;
+% 
+%     outcomeProb(k,1) = sum(failed) / it;
+%     outcomeProb(k,2) = sum(e(valid) > 0) / it;
+%     outcomeProb(k,3) = sum(e(valid) == 0) / it;
+%     outcomeProb(k,4) = sum(e(valid) < 0) / it;   
+% 
+% end
+% 
+% figure;
+% bar3(outcomeProb);
+% 
+% xlabel('Results');
+% ylabel('SNR (dB)');
+% zlabel('Probability');
+% title('Synchronization results distribution');
+% grid on;
+% 
+% ax = gca;
+% ax.XTick = 1:4;
+% ax.XTickLabel = {'Detection failed','Positive error','Exact','Negative error'};
+% ax.YTick = 1:length(SNR_dB);
+% ax.YTickLabel = SNR_dB;
 
 % Categorias: fallo + indice erroneo, exito
-outcomeProb = zeros(length(SNR_dB), 2);
-
-for k = 1:length(SNR_dB)
-    e = estIndexError(k,:);
-    freeISIErrorRange = -GI+1:0;
-
-    failed = isnan(e) | ~ismember(e, freeISIErrorRange);
-    valid = ~failed;
-    
-    outcomeProb(k,1) = sum(failed) / it;
-    outcomeProb(k,2) = sum(valid) / it;
-end
-
-figure;
-bar3(outcomeProb);
-
-xlabel('Results');
-ylabel('SNR (dB)');
-zlabel('Probability');
-title('Synchronization results distribution');
-grid on;
-
-ax = gca;
-ax.XTick = 1:2;
-ax.XTickLabel = {'Fail', 'Succeed'};
-ax.YTick = 1:length(SNR_dB);
-ax.YTickLabel = SNR_dB;
-
+% outcomeProb = zeros(length(SNR_dB), 2);
+% 
+% for k = 1:length(SNR_dB)
+%     e = estIndexError(k,:);
+%     freeISIErrorRange = -GI+1:0;
+% 
+%     failed = isnan(e) | ~ismember(e, freeISIErrorRange);
+%     valid = ~failed;
+% 
+%     outcomeProb(k,1) = sum(failed) / it;
+%     outcomeProb(k,2) = sum(valid) / it;
+% end
+% 
+% figure;
+% bar3(outcomeProb);
+% 
+% xlabel('Results');
+% ylabel('SNR (dB)');
+% zlabel('Probability');
+% title('Synchronization results distribution');
+% grid on;
+% 
+% ax = gca;
+% ax.XTick = 1:2;
+% ax.XTickLabel = {'Fail', 'Succeed'};
+% ax.YTick = 1:length(SNR_dB);
+% ax.YTickLabel = SNR_dB;
+% 
+freeISIErrorRange = -GI+1+isiSamples:0;
 outcomeProb = zeros(length(SNR_dB), 3);
 
 for k = 1:length(SNR_dB)

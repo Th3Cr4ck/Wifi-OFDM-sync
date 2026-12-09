@@ -1,7 +1,7 @@
 function [EstVals, byDiff] = WifiSyncSTFCombined(RxSignal, delayFactor)
 %% Parameters
 L = 16;
-PLATEAU_THRESHOLD = 0.40;
+PLATEAU_THRESHOLD = 0.41;
 DIFF_THRESHOLD = -0.35;
 MIN_POWER_THRESHOLD = 0.0004;
 
@@ -63,12 +63,12 @@ candidatesMask = longPlateauWindowMask & diffMask;
 if any(candidatesMask)
     byDiff = true;
     candidatesIndexes = find(candidatesMask);
-    EstVals.index = candidatesIndexes(1) - 6;
+    EstVals.index = candidatesIndexes(1) - 7;
     % fprintf("By diff: %d\n", EstVals.index);
 else
     byDiff = false;
     plateauIdxs = find(longPlateauWindowMask);
-    EstVals.index = plateauIdxs(end) - 21;  
+    EstVals.index = plateauIdxs(end) - 22;  
     % fprintf("By plateau: %d\n", EstVals.index);
 end
 

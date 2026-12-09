@@ -74,7 +74,7 @@ preamShort = preamShort * scaleFactorShort;
 preamLong = preamLong * scaleFactorLong;
 
 for i = 1:it        
-   [payload, payloadScale] = generatePayload(Nfft, Mary, M, GI);
+   [payload, payloadScale, transmittedBits] = generatePayload(Nfft, Mary, M, GI);
                         
     %% Assemble transmitted frame
     txFrame = [zeros(1,initialDelay), ...

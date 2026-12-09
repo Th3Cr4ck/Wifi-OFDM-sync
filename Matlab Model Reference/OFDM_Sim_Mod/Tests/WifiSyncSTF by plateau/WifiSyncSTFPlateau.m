@@ -1,7 +1,7 @@
 function [EstVals, syncMetric, diffSyncM] = WifiSyncSTFPlateau(RxSignal, delayFactor)
 %% Parameters
 L = 16;
-PLATEAU_THRESHOLD = 0.30;
+PLATEAU_THRESHOLD = 0.35;
 MIN_POWER_THRESHOLD = 0.0004;
 
 %% Return values
@@ -63,9 +63,6 @@ end
 % disp(plateauIdxs(end));
 
 % Best index for FFT
-% candidatesIndexes = find(candidatesMask);
-% EstVals.index = candidatesIndexes(1)-3;
-% %EstVals.index = candidatesIndexes(1)-5;
 EstVals.index = plateauIdxs(end)-13;
 
 % Ensure enough samples remain for CFO estimation

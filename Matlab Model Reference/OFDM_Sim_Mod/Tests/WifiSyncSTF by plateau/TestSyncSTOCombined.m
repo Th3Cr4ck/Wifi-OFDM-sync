@@ -8,9 +8,10 @@ Fc = 2.4e9;
 Nfft = 64;
 GI = 16;
 Mary = 16; % QAM Order
+M = 1;
 initialDelay = 200;  % Initial zeros
-SNR_dB = 0:5:50;
-it = 10000;
+SNR_dB = 0:5:40;
+it = 6000;
 delayFactor = 4;
 
 estIndexError = zeros(length(SNR_dB), it);
@@ -35,6 +36,7 @@ if ACTIVE_TDL_CHANNEL
     channel.NumReceiveAntennas = 1;
 
     offsetChannel = info(channel).ChannelFilterDelay;
+    isiSamples = 4;
 end
 
 if ACTIVE_TGN_CHANNEL
@@ -51,6 +53,7 @@ if ACTIVE_TGN_CHANNEL
     channel.RandomStream = "mt19937ar with seed";
 
     offsetChannel = info(channel).ChannelFilterDelay;
+    isiSamples = 4; % Covers estimated 95% of energy at Model-F worst case
 end
 
 %% Generate preamble
@@ -66,7 +69,7 @@ preamShort = preamShort * scaleFactorShort;
 preamLong = preamLong * scaleFactorLong;
 
 for i = 1:it        
-   [payload, payloadScale] = generatePayload(Nfft, Mary, M, GI); 
+   [payload, payloadScale, transmittedBits] = generatePayload(Nfft, Mary, M, GI); 
                         
     %% Assemble transmitted frame
     txFrame = [zeros(1,initialDelay), ...
@@ -87,6 +90,7 @@ for i = 1:it
         rxFrame = transpose(rxFrame);
     else
         offsetChannel = 0;
+        isiSamples = 0;
         trueSTFStart = initialDelay + 1;
         trueLTFStart = initialDelay + length(preamShort) + 1;
         rxFrame = txFrame;
@@ -256,7 +260,7 @@ title('Timing error distribution vs SNR');
 % ax.YTick = 1:length(SNR_dB);
 % ax.YTickLabel = SNR_dB;
 % 
-freeISIErrorRange = -GI+1:0;
+freeISIErrorRange = -GI+1+isiSamples:0;
 outcomeProb = zeros(length(SNR_dB), 3);
 
 for k = 1:length(SNR_dB)

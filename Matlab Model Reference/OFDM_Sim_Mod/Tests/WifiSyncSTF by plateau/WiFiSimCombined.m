@@ -1,3 +1,4 @@
+addpath("../..");
 clear;
 close all;
 clc;
@@ -6,26 +7,26 @@ clc;
 Fs = 10e6;
 Fc = 2.4e9;
 Mary = 64;   % QAM order
-M = 3;     % OFDM Symbols by frame
+M = 2;     % OFDM Symbols by frame
 Nfft = 64;
 GI = 16;
 GI2 = 32;
 SNR_dB = 5:5:40;
 initialDelay = 200;  % Initial zeros
-iter = 20000;
+iter = 10000;
 delayFactor = 4;
 
-CFO_norm = 0.2; % CFO normzalized by subcarrier spacing
+CFO_norm = 1.2; % CFO normzalized by subcarrier spacing
 trueCFO_Hz = CFO_norm*Fs/Nfft;
 trueCFO = 2*pi*trueCFO_Hz/Fs;  % rad/sample
 
 ACTIVE_TDL_CHANNEL = false;
 ACTIVE_TGN_CHANNEL = true;
-RESET_CHANNEL = false;
+RESET_CHANNEL = true;
 
-syncFailedSTF = false(3, length(SNR_dB), iter);
-syncFailedLTF = false(3, length(SNR_dB), iter);
-BER = nan(3, length(SNR_dB), iter);
+syncFailedSTF = false(4, length(SNR_dB), iter);
+syncFailedLTF = false(4, length(SNR_dB), iter);
+BER = nan(4, length(SNR_dB), iter);
 
 %% Generate preamble
 preamShort = generatePreambleSTF();
@@ -38,6 +39,9 @@ scaleFactorLong = sqrt(preamPower) / sqrt(mean(abs(preamLong).^2));
 
 preamShort = preamShort * scaleFactorShort;
 preamLong = preamLong * scaleFactorLong;
+
+activeSubcarriers = [-26:-1 1:26];
+activeBins = mod(activeSubcarriers, Nfft) + 1;
 
 %% Channel Model
 if ACTIVE_TDL_CHANNEL              
@@ -55,12 +59,11 @@ if ACTIVE_TDL_CHANNEL
 
     pathFilters = getPathFilters(channel).';
     offsetChannel = info(channel).ChannelFilterDelay;
-end
-
-if ACTIVE_TGN_CHANNEL
+    isiSamples = 4;
+elseif ACTIVE_TGN_CHANNEL
     v_kmh = 100.0;                % UE velocity in km/h
     channel = wlanTGnChannel;
-    channel.DelayProfile = "Model-F";
+    channel.DelayProfile = "Model-D";
     %tgn.LargeScaleFadingEffect = "Pathloss and shadowing";
     channel.SampleRate = Fs;
     channel.CarrierFrequency = Fc;
@@ -75,11 +78,15 @@ if ACTIVE_TGN_CHANNEL
     chInfo = info(channel);
     pathFilters = chInfo.ChannelFilterCoefficients;
     offsetChannel = chInfo.ChannelFilterDelay;
+    isiSamples = 4; % Covers estimated 95% of energy at Model-F worst case
+else
+    offsetChannel = 0;
+    isiSamples = 0;
 end
 
 
 for i = 1:iter
-    [payload, payloadScale] = generatePayload(Nfft, Mary, M, GI);
+    [payload, payloadScale, transmittedBits] = generatePayload(Nfft, Mary, M, GI);
 
     %% Assemble transmitted frame
     txFrame = [zeros(1,initialDelay), ...
@@ -99,7 +106,6 @@ for i = 1:iter
         trueLTFStart = initialDelay + length(preamShort) + 1 + offsetChannel;
         rxFrame = transpose(rxFrame);
     else
-        offsetChannel = 0;
         trueSTFStart = initialDelay + 1;
         trueLTFStart = initialDelay + length(preamShort) + 1;
         rxFrame = txFrame;
@@ -122,13 +128,17 @@ for i = 1:iter
         rxNoisy = rxFrame + noise;
                       
         %% STF synchronization
-        for k = 1:3
+        for k = 1:4
             if k == 1
                 EstSTF = WifiSyncSTFCombined(rxNoisy, delayFactor);
             elseif k == 2
                 EstSTF = WifiSyncSTFPlateau(rxNoisy, delayFactor);
-            else
+            elseif k == 3
                 EstSTF = WifiSyncSTF(rxNoisy, delayFactor);
+            else
+                EstSTF.syncSucceeded = true;
+                EstSTF.index = trueLTFStart;
+                EstSTF.cfo = trueCFO;
             end
 
             if ~EstSTF.syncSucceeded
@@ -136,16 +146,16 @@ for i = 1:iter
                 continue;
             end
     
-            EstSTF.index=EstSTF.index-4; % Simulation only, see ChannelFilterDelay
-    
             % Sync index must be a valid point for the fft
-            validIndexRange = trueLTFStart-GI+1:trueLTFStart;
+            validIndexRange = trueLTFStart-GI+1+isiSamples:trueLTFStart;
             if ~ismember(EstSTF.index, validIndexRange)
                 EstSTF.syncSucceeded = false;
                 syncFailedSTF(k, l, i) = true;         
                 continue;
             end
         
+            EstSTF.index=EstSTF.index-4; % Simulation only, see ChannelFilterDelay
+
             truePayloadStart = trueLTFStart + length(preamLong);
             payloadStart = EstSTF.index+160;
 
@@ -197,7 +207,7 @@ for i = 1:iter
             
             Y = fft(rxPayload, Nfft, 1);
             
-            % Zero-forcing equalization   
+            % Zero-forcing equalization  
             Hcol = H_hat(activeBins).';
             equalizedSymbols = Y(activeBins, :) ./ (Hcol + 1e-6);  % 52 x M
             equalizedSymbols = equalizedSymbols / payloadScale;
@@ -239,11 +249,13 @@ BERok = BER .* ok;
 BERcombined = mean(squeeze(BERok(1, :, :)), 2, 'omitnan');
 BERplateau = mean(squeeze(BERok(2, :, :)), 2, 'omitnan');
 BERdiff = mean(squeeze(BERok(3, :, :)), 2, 'omitnan');
+BERtrue = mean(squeeze(BERok(4, :, :)), 2, 'omitnan');
 
-semilogy(SNR_dB, BERcombined, 'LineWidth', 2, 'DisplayName', 'Combined'); 
+semilogy(SNR_dB, BERcombined, 'LineWidth', 2, 'Marker', 'square','Color', 'r', 'DisplayName', 'Mix'); 
 hold on;
-semilogy(SNR_dB, BERplateau, 'LineWidth', 2, 'DisplayName', 'Plateau');
-semilogy(SNR_dB, BERdiff, 'LineWidth', 2, 'DisplayName', 'Diff');
+semilogy(SNR_dB, BERplateau, 'LineWidth', 2, 'Marker', 'o', 'Color', [1 0.5 0], 'DisplayName', 'Plateau');
+semilogy(SNR_dB, BERdiff, 'LineWidth', 2, 'Marker', '^', 'Color', [0 0.7 0],'DisplayName', 'Diff');
+semilogy(SNR_dB, BERtrue, 'LineWidth', 2,'Marker', '+', 'Color', [0.59 0 0.83],'DisplayName', 'True');
 xlabel('SNR (dB)');
 ylabel('BER');
 grid on;

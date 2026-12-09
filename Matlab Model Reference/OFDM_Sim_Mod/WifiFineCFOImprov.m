@@ -80,7 +80,7 @@ end
 
 for m = 1:length(CFO_norm_values)
     for i = 1:iter
-        [payload, payloadScale] = generatePayload(Nfft, Mary, M, GI);
+        [payload, payloadScale, transmittedBits] = generatePayload(Nfft, Mary, M, GI);
             
         %% Assemble transmitted frame
         txFrame = [zeros(1,initialDelay), ...

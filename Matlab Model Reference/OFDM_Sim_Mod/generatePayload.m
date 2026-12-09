@@ -1,7 +1,7 @@
-function [payload, payloadScale] = generatePayload(Nfft,Mary,M,CP)
+function [payload, payloadScale, txBits] = generatePayload(Nfft,Mary,M,CP)
 %GENERATEPAYLOAD Generate an OFDM data payload with cyclic prefix.
 %
-%   [payload, payloadScale] = GENERATEPAYLOAD(Nfft, Mary, M) builds M
+%   [payload, payloadScale, transmittedBits] = GENERATEPAYLOAD(Nfft, Mary, M) builds M
 %   OFDM data symbols using 52 active subcarriers (indices -26:-1 and
 %   1:26, DC excluded) mapped onto an Nfft-point IFFT grid. Random bits
 %   are modulated with Mary-QAM (unit average power), converted to the
@@ -22,12 +22,11 @@ function [payload, payloadScale] = generatePayload(Nfft,Mary,M,CP)
 %                      the received signal by 1/payloadScale (or reuse
 %                      it at the receiver) to recover the oriCPnal
 %                      amplitude reference.
+%       txBits       - Transmitted Bits
 %
 %   Notes:
-%       - The transmitted bits are random (uniform) and are not returned.
+%       - The transmitted bits are random (uniform).
 %       - Requires the Communications Toolbox (qammod).
-%       - CP (cyclic prefix length in samples) is used but not defined
-%         inside this function.
 %
 
 % 52 active subcarriers, excluding DC
@@ -35,8 +34,8 @@ activeSubcarriers = [-26:-1 1:26];
 activeBins = mod(activeSubcarriers, Nfft) + 1;
 nSubcarriers = length(activeSubcarriers);
 
-transmittedBits = round(rand(nSubcarriers*log2(Mary)*M, 1));
-payloadSymbols = qammod(transmittedBits, Mary, ...
+txBits = round(rand(nSubcarriers*log2(Mary)*M, 1));
+payloadSymbols = qammod(txBits, Mary, ...
     'InputType', 'bit', 'UnitAveragePower', true);
 payloadSymbols = reshape(payloadSymbols, nSubcarriers, M); % 52 x M
    
