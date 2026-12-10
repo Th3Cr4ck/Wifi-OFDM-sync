@@ -11,7 +11,7 @@ M = 2;     % OFDM Symbols by frame
 Nfft = 64;
 GI = 16;
 GI2 = 32;
-SNR_dB = 5:5:40;
+SNR_dB = 40;% 5:5:40;
 initialDelay = 200;  % Initial zeros
 iter = 10000;
 delayFactor = 4;
@@ -21,8 +21,8 @@ trueCFO_Hz = CFO_norm*Fs/Nfft;
 trueCFO = 2*pi*trueCFO_Hz/Fs;  % rad/sample
 
 ACTIVE_TDL_CHANNEL = false;
-ACTIVE_TGN_CHANNEL = true;
-RESET_CHANNEL = true;
+ACTIVE_TGN_CHANNEL = false;
+RESET_CHANNEL = false;
 
 syncFailedSTF = false(4, length(SNR_dB), iter);
 syncFailedLTF = false(4, length(SNR_dB), iter);

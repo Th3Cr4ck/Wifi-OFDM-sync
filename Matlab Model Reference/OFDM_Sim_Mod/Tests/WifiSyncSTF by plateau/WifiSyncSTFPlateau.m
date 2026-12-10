@@ -1,8 +1,9 @@
-function [EstVals, syncMetric, diffSyncM] = WifiSyncSTFPlateau(RxSignal, delayFactor)
+function [EstVals, syncMetric, diffSyncM] = WifiSyncSTFPlateau(rxSignal, delayFactor)
 %% Parameters
 L = 16;
 PLATEAU_THRESHOLD = 0.35;
-MIN_POWER_THRESHOLD = 0.0004;
+MIN_POWER_THRESHOLD = 0.001;
+MIN_ENERGY_THRESHOLD = 0.1;
 
 %% Return values
 EstVals = struct;
@@ -11,13 +12,72 @@ EstVals.syncSucceeded = false;
 EstVals.cfo = 0; % rad/sample
 
 %% Metrics
-if length(RxSignal) < 2*L
+if length(rxSignal) < 2*L
     return;
 end
 
-delayedRxSignal = delayseq(RxSignal, L); % RxSignal_{m-16}
-autocorrSignal = RxSignal .* conj(delayedRxSignal); 
-powerSignal = abs(RxSignal).^2;
+% Non causal rxx
+rxxNoncausal = zeros(length(rxSignal), 1);
+for d = 0:(length(rxSignal) - 2*L - 1)
+    if d == 0
+        rxxNoncausal(d+1) = 0;
+        % for m = 0:L-1
+        %     rxx(d+1) = rxx(d+1) + rxSignal(d+m+1) * conj(rxSignal(d+m+L+1));
+        % end
+    else
+        rxxNoncausal(d+1) = rxxNoncausal(d) + ...
+            rxSignal(d+L) * conj(rxSignal(d+2*L)) - ...
+            rxSignal(d) * conj(rxSignal(d+L));
+    end
+end
+
+% Causal rxx
+rxxCausal = zeros(length(rxSignal) + L, 1);
+for d = 0:(length(rxSignal) - 1)
+    if d < L
+        rxxCausal(d+1) = 0;        
+    elseif d < 2*L
+        rxxCausal(d+1) = rxxCausal(d) + ...
+            rxSignal(d+1) * conj(rxSignal(d-L+1));
+    else
+        rxxCausal(d+1) = rxxCausal(d) + ...
+            rxSignal(d+1) * conj(rxSignal(d-L+1)) - ...
+            rxSignal(d-L+1) * conj(rxSignal(d-2*L+1));
+    end
+end
+
+
+% Non causal pxx
+pxxNoncausal = zeros(length(rxSignal), 1);
+for d = 0:(length(rxSignal) - 2*L - 1)
+    if d == 0
+        pxxNoncausal(d+1) = 0;
+        % for m = 0:L-1
+        %     rxx(d+1) = rxx(d+1) + rxSignal(d+m+1) * conj(rxSignal(d+m+L+1));
+        % end
+    else
+        pxxNoncausal(d+1) = pxxNoncausal(d) + ...
+            abs(rxSignal(d+2*L))^2 - ...
+            abs(rxSignal(d+L))^2;
+    end
+end
+
+% Causal pxx
+pxxCausal = zeros(length(rxSignal) + 2*L, 1);
+for d = 0:(length(rxSignal) - 1)
+    if d == 0
+        pxxCausal(d+1) = 0;        
+    elseif d < L
+        pxxCausal(d+1) = pxxCausal(d) + abs(rxSignal(d+1))^2;
+    else
+        pxxCausal(d+1) = pxxCausal(d) + abs(rxSignal(d+1))^2 - ...
+            abs(rxSignal(d-L+1))^2;            
+    end
+end
+
+delayedRxSignal = delayseq(rxSignal, L); % RxSignal_{m-16}
+autocorrSignal = rxSignal .* conj(delayedRxSignal); 
+powerSignal = abs(rxSignal).^2;
 
 corrFilter = ones(L,1);
 autocorrMetric = filter(corrFilter, 1, autocorrSignal);
@@ -26,6 +86,19 @@ powerMetricDelayed = delayseq(powerMetric, L);
 
 syncMetric = abs(autocorrMetric).^2 ./ ...
     max(powerMetric .* powerMetricDelayed, MIN_POWER_THRESHOLD);
+syncMetric2 = syncMetric;
+syncMetric2(powerMetric < MIN_ENERGY_THRESHOLD) = 0;
+
+
+figure; plot(syncMetric)
+syncPower = abs(autocorrMetric).^2 ./ ...
+max(powerMetric.^2, MIN_POWER_THRESHOLD);
+hold on; plot(syncPower)
+syncDelayed = abs(autocorrMetric).^2 ./ ...
+max(powerMetricDelayed.^2, MIN_POWER_THRESHOLD);
+hold on; plot(syncDelayed)
+legend("Both", "Power", "Delayed");
+plot(syncMetric2, '--', 'LineWidth', 3, 'DisplayName', 'TRHD energy');
 
 %% Detect STF
 plateauMask = syncMetric > PLATEAU_THRESHOLD;
@@ -35,13 +108,13 @@ plateauMask = syncMetric > PLATEAU_THRESHOLD;
 minWindowLen = 2*L;
 longPlateauWindowMask = zeros(1, length(syncMetric));
 plateauCount = 0;
-for i = 1:length(syncMetric)
-    if plateauMask(i) && plateauCount<minWindowLen 
+for d = 1:length(syncMetric)
+    if plateauMask(d) && plateauCount<minWindowLen 
         plateauCount = plateauCount+1; 
-    elseif ~plateauMask(i) && plateauCount>0
+    elseif ~plateauMask(d) && plateauCount>0
         plateauCount = plateauCount-1;
     end
-    longPlateauWindowMask(i) = plateauCount >= minWindowLen-3;
+    longPlateauWindowMask(d) = plateauCount >= minWindowLen-3;
 end
 
 plateauIdxs = find(longPlateauWindowMask);
