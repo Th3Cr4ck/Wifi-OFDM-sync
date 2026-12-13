@@ -46,7 +46,7 @@ The multiplication by a factor of $\sqrt{(13/6)}$ is in order to normalize the a
 ## Long Traing Symbol LTF
 
 A long OFDM training symbol consists of 53 subcarriers (including the value 0 at dc), which are modulated by the elements of the sequence L, given by
-$$L_{-26,26} = \{1,1,-1,-1,1,1,-1,1,-1,1,1,1,1,1,1,-1,-1,1,1,-1,1,-1,1,1,1,1,0,1,-1,-1,1,1,-1,1,-1,1,-1,-1,-1,-1,-1,1,1,-1,-1,1,-1,1,-1,1,1,1,1\}$$
+$$L_{-26,26} = \{1,1,-1,-1,1,1,-1,1,-1,1,1,1,1,1,1, \\-1,-1,1,1,-1,1,-1,1,1,1,1,\\0,1,-1,-1,1,1,-1,1,-1,1,\\-1,-1,-1,-1,-1,1,1,-1,-1,1,-1,1,-1,1,1,1,1\}$$
 
 $$L_k = \alpha_k \quad k \in [-26,26]$$
 $$\alpha_k = \begin{cases}

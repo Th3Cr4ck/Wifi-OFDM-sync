@@ -11,9 +11,8 @@ Mary = 16; % QAM Order
 M = 1;
 initialDelay = 200;  % Initial zeros
 SNR_dB = 0:5:40;
-it = 6000;
+it = 10000;
 delayFactor = 4;
-isiSamples = 0;
 
 estIndexError = zeros(length(SNR_dB), it);
 
@@ -37,9 +36,7 @@ if ACTIVE_TDL_CHANNEL
 
     offsetChannel = info(channel).ChannelFilterDelay;
     isiSamples = 4;
-end
-
-if ACTIVE_TGN_CHANNEL
+elseif ACTIVE_TGN_CHANNEL
     channel = wlanTGnChannel;
     channel.DelayProfile = "Model-D";
     %tgn.LargeScaleFadingEffect = "Pathloss and shadowing";
@@ -54,6 +51,9 @@ if ACTIVE_TGN_CHANNEL
 
     offsetChannel = info(channel).ChannelFilterDelay;
     isiSamples = 4;
+else
+    offsetChannel = 0;
+    isiSamples = 0;
 end
 
 %% Generate preamble
@@ -88,8 +88,7 @@ for i = 1:it
         trueSTFStart = initialDelay + 1 + offsetChannel;
         trueLTFStart = initialDelay + length(preamShort) + 1 + offsetChannel;
         rxFrame = transpose(rxFrame);
-    else
-        offsetChannel = 0;
+    else       
         trueSTFStart = initialDelay + 1;
         trueLTFStart = initialDelay + length(preamShort) + 1;
         rxFrame = txFrame;
@@ -301,3 +300,26 @@ ylabel('Probability');
 title('Synchronization error rates');
 legend('Location', 'northeast');
 grid on;
+
+% Histograma por SNR
+n  = length(SNR_dB);
+nc = ceil(sqrt(n));
+nr = ceil(n/nc);
+
+figure;
+for i = 1:n
+    subplot(nr, nc, i);
+
+    % --- Mín/máx locales de esta fila ---
+    lo = floor(min(estIndexError(i,:)));
+    hi = ceil(max(estIndexError(i,:)));
+    edges = (lo - 0.5) : 1 : (hi + 0.5);   % un bin por entero en [lo, hi]
+
+    histogram(estIndexError(i,:), 'BinEdges', edges);
+    title(sprintf('SNR = %g dB', SNR_dB(i)));
+    xlabel('Error'); ylabel('Conteo');
+    xlim([lo-0.5, hi+0.5]);
+    xticks(lo:hi);
+    grid on;
+end
+sgtitle('Histogramas Monte Carlo por SNR');

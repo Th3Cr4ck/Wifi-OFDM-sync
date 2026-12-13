@@ -27,12 +27,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "Teoría/TGN Models.md",
+                "file": "Teoría/IEEE 802.11 PHY.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "TGN Models"
+              "title": "IEEE 802.11 PHY"
             }
           }
         ],
@@ -205,13 +205,14 @@
   },
   "active": "d4852f754f5cf90d",
   "lastOpenFiles": [
+    "Bitácora/2026-12-09.md",
+    "Teoría/TGN Models.md",
     "Teoría/Papers Sincronizacion/Troya et al. 2007. Sincronización en el Inner Receiver 802.11a.md",
     "Teoría/Schmidl & Cox — CFO.md",
     "Teoría/IEEE 802.11 -- CFO.md",
     "Teoría/IEEE 802.11 -- STO.md",
     "Teoría/Papers Sincronizacion",
     "Teoría/ChannelFilterDelay.md",
-    "Teoría/TGN Models.md",
     "Bitácora/2026-11-27.md",
     "Recepcion HDL/Modulos/Paquetizer-1.md",
     "Recepcion HDL/Modulos/Normalizer-2.md",
